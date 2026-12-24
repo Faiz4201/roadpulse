@@ -1,0 +1,322 @@
+"""RoadPulse FastAPI Backend — AI Road Hazard Detection & Municipal Reporting API."""
+
+from __future__ import annotations
+
+import base64
+import logging
+from collections import Counter
+from typing import Any, Dict, List, Optional
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
+
+from config import settings
+from db import repository
+from detector import detector
+from report_generator import generate_csv, generate_pdf
+from scoring import VALID_HAZARD_TYPES, calculate_severity
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("roadpulse.api")
+
+app = FastAPI(
+    title="RoadPulse API",
+    description="Crowdsourced Ground-Level Road Hazard Map & Municipal Reporting System",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins if settings.cors_origins else ["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Serve local raw/annotated images when running in DEMO_MODE
+settings.ensure_local_dirs()
+app.mount("/media", StaticFiles(directory=str(settings.local_storage_dir)), name="media")
+
+
+def _validate_hazard_type(hazard_type: str) -> str:
+    cleaned = hazard_type.strip().lower()
+    if cleaned not in VALID_HAZARD_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid hazard_type '{hazard_type}'. Must be one of: {', '.join(VALID_HAZARD_TYPES)}.",
+        )
+    return cleaned
+
+
+def _to_geojson(hazards: List[Dict[str, Any]]) -> Dict[str, Any]:
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "id": h["id"],
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [h["longitude"], h["latitude"]],
+                },
+                "properties": h,
+            }
+            for h in hazards
+        ],
+    }
+
+
+@app.get("/api/health")
+def health_check() -> Dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "RoadPulse API",
+        "demo_mode": settings.demo_mode,
+        "gemini_enabled": bool(settings.gemini_api_key),
+        "dedup_radius_meters": settings.dedup_radius_meters,
+    }
+
+
+@app.get("/api/stats")
+def get_stats(city: Optional[str] = Query(default=None)) -> Dict[str, Any]:
+    all_hazards = repository.list_hazards(city=city)
+    open_hazards = [h for h in all_hazards if h["status"] != "resolved"]
+    high_priority = [h for h in open_hazards if h["priority"] == "HIGH"]
+    total_confirmations = sum(int(h.get("confirmations_count", 1)) for h in all_hazards)
+
+    type_counts = Counter(h["hazard_type"] for h in open_hazards)
+    priority_counts = Counter(h["priority"] for h in open_hazards)
+    most_affected = type_counts.most_common(1)[0][0] if type_counts else "none"
+    avg_severity = (
+        round(sum(h["severity_score"] for h in open_hazards) / len(open_hazards), 1)
+        if open_hazards
+        else 0.0
+    )
+
+    return {
+        "total_hazards": len(all_hazards),
+        "total_open": len(open_hazards),
+        "resolved_count": len(all_hazards) - len(open_hazards),
+        "high_priority_count": len(high_priority),
+        "total_confirmations": total_confirmations,
+        "most_affected_type": most_affected,
+        "avg_severity": avg_severity,
+        "by_type": [
+            {"type": t, "count": type_counts.get(t, 0)} for t in VALID_HAZARD_TYPES
+        ],
+        "by_priority": [
+            {"priority": p, "count": priority_counts.get(p, 0)}
+            for p in ("HIGH", "MEDIUM", "LOW")
+        ],
+    }
+
+
+@app.post("/api/hazards/analyze")
+async def analyze_preview(
+    image: UploadFile = File(...),
+    hazard_type: str = Form(...),
+    city: str = Form(""),
+    ward_or_area: str = Form(""),
+) -> Dict[str, Any]:
+    """Preview AI detection, annotated image, and severity breakdown without saving."""
+    h_type = _validate_hazard_type(hazard_type)
+    raw_bytes = await image.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
+
+    try:
+        analysis = detector.analyze(
+            image_bytes=raw_bytes,
+            hazard_type=h_type,
+            city=city,
+            ward_or_area=ward_or_area,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    breakdown = calculate_severity(
+        bbox_area_ratio=analysis.bbox_area_ratio,
+        ai_confidence=analysis.ai_confidence,
+        confirmations_count=1,
+    )
+
+    return {
+        "hazard_type": h_type,
+        "annotated_image_base64": "data:image/jpeg;base64,"
+        + base64.b64encode(analysis.annotated_bytes).decode("ascii"),
+        "raw_image_base64": "data:image/jpeg;base64,"
+        + base64.b64encode(analysis.raw_bytes).decode("ascii"),
+        "analysis": analysis.to_dict(),
+        "score_breakdown": breakdown,
+    }
+
+
+@app.post("/api/hazards/analyze-and-submit")
+async def analyze_and_submit(
+    image: UploadFile = File(...),
+    hazard_type: str = Form(...),
+    latitude: float = Form(...),
+    longitude: float = Form(...),
+    note: str = Form(""),
+    city: str = Form(""),
+    ward_or_area: str = Form(""),
+) -> Dict[str, Any]:
+    """Analyze road photo with AI, deduplicate within 20m, and persist hazard."""
+    h_type = _validate_hazard_type(hazard_type)
+    if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
+        raise HTTPException(status_code=400, detail="Invalid GPS latitude/longitude coordinates.")
+
+    raw_bytes = await image.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
+
+    try:
+        analysis = detector.analyze(
+            image_bytes=raw_bytes,
+            hazard_type=h_type,
+            city=city,
+            ward_or_area=ward_or_area,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    raw_url, annotated_url = repository.upload_images(
+        raw_bytes=analysis.raw_bytes,
+        annotated_bytes=analysis.annotated_bytes,
+    )
+
+    hazard, merged = repository.submit_hazard(
+        hazard_type=h_type,
+        latitude=latitude,
+        longitude=longitude,
+        bbox_area_ratio=analysis.bbox_area_ratio,
+        ai_confidence=analysis.ai_confidence,
+        ai_summary=analysis.ai_summary,
+        raw_image_url=raw_url,
+        annotated_image_url=annotated_url,
+        note=note.strip(),
+        city=city.strip() or settings.default_city,
+        ward_or_area=ward_or_area.strip(),
+    )
+
+    return {
+        "merged": merged,
+        "message": (
+            f"Merged with existing nearby hazard (within {int(settings.dedup_radius_meters)}m). "
+            f"Confirmations updated to {hazard['confirmations_count']}."
+            if merged
+            else "New road hazard analyzed and pinned on the live map."
+        ),
+        "hazard": hazard,
+        "analysis": analysis.to_dict(),
+        "score_breakdown": hazard["score_breakdown"],
+    }
+
+
+@app.get("/api/hazards")
+def list_hazards(
+    hazard_type: Optional[str] = Query(default=None),
+    priority: Optional[str] = Query(default=None),
+    status: Optional[str] = Query(default=None),
+    city: Optional[str] = Query(default=None),
+) -> Dict[str, Any]:
+    hazards = repository.list_hazards(
+        hazard_type=hazard_type,
+        priority=priority,
+        status=status,
+        city=city,
+    )
+    geojson = _to_geojson(hazards)
+    return {
+        "count": len(hazards),
+        "hazards": hazards,
+        "type": geojson["type"],
+        "features": geojson["features"],
+    }
+
+
+@app.get("/api/hazards/{hazard_id}")
+def get_hazard(hazard_id: str) -> Dict[str, Any]:
+    hazard = repository.get_hazard(hazard_id)
+    if not hazard:
+        raise HTTPException(status_code=404, detail="Hazard not found.")
+    return hazard
+
+
+@app.post("/api/hazards/{hazard_id}/confirm")
+def confirm_hazard(hazard_id: str) -> Dict[str, Any]:
+    updated = repository.confirm_hazard(hazard_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Hazard not found.")
+    return {
+        "message": "Confirmation recorded. Severity score recalculated.",
+        "hazard": updated,
+    }
+
+
+@app.patch("/api/hazards/{hazard_id}/resolve")
+def resolve_hazard(hazard_id: str) -> Dict[str, Any]:
+    updated = repository.resolve_hazard(hazard_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Hazard not found.")
+    return {
+        "message": "Hazard marked as resolved.",
+        "hazard": updated,
+    }
+
+
+@app.get("/api/reports/export/csv")
+def export_csv(
+    hazard_type: Optional[str] = Query(default=None),
+    priority: Optional[str] = Query(default=None),
+    status: Optional[str] = Query(default=None),
+    city: Optional[str] = Query(default=None),
+) -> Response:
+    hazards = repository.list_hazards(
+        hazard_type=hazard_type,
+        priority=priority,
+        status=status,
+        city=city,
+    )
+    csv_bytes = generate_csv(hazards)
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="roadpulse_hazards_report.csv"'
+        },
+    )
+
+
+@app.get("/api/reports/export/pdf")
+def export_pdf(
+    hazard_type: Optional[str] = Query(default=None),
+    priority: Optional[str] = Query(default=None),
+    status: Optional[str] = Query(default=None),
+    city: Optional[str] = Query(default=None),
+) -> Response:
+    hazards = repository.list_hazards(
+        hazard_type=hazard_type,
+        priority=priority,
+        status=status,
+        city=city,
+    )
+    pdf_bytes = generate_pdf(
+        hazards=hazards,
+        city_filter=city,
+        type_filter=hazard_type,
+        priority_filter=priority,
+        status_filter=status,
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'attachment; filename="roadpulse_municipal_dossier.pdf"'
+        },
+    )

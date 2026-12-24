@@ -1,0 +1,6 @@
+﻿# Local dependencies, credentials, and runtime data
+node_modules/
+.venv/
+.env
+**/.env
+backend/local_storage/

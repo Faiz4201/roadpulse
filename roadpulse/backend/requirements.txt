@@ -1,0 +1,22 @@
+# Core FastAPI server
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.6
+pydantic>=2.9.0
+python-dotenv>=1.0.1
+python-multipart>=0.0.12
+
+# Computer Vision & Image Processing
+opencv-python-headless>=4.10.0.84
+pillow>=10.4.0
+numpy>=1.26.4
+
+# PDF & HTTP utilities
+reportlab>=4.2.5
+httpx>=0.27.2
+
+# Optional cloud & AI integrations (graceful fallback if unused in DEMO_MODE)
+supabase>=2.9.0
+google-genai>=0.3.0
+# Uncomment on servers/GPU/full installs to enable YOLOv8 inference:
+# ultralytics>=8.3.0
+# huggingface-hub>=0.25.0
