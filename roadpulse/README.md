@@ -139,8 +139,7 @@ npm run dev
 
 ## Deployment Targets
 
-- **Frontend (Vercel):** Set root directory to `roadpulse/frontend` from the repository root, build command `npm run build`, output directory `dist`, and environment variable `VITE_API_BASE_URL=https://<your-backend-url>`.
-- **Backend (Render / Railway):** Deploy `roadpulse/backend/` using the included `Dockerfile`. Set `CORS_ORIGINS` to your Vercel domain and `PUBLIC_BASE_URL` to your deployed backend URL.
+- **Vercel (frontend and API):** Import the repository root using the [deployment guide](../README.md). Leave `VITE_API_BASE_URL` unset.
 - **Database (Supabase):** Managed PostgreSQL with PostGIS + Storage buckets `hazards-raw` and `hazards-annotated`.
 
 ### Map troubleshooting

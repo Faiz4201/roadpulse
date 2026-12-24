@@ -82,6 +82,14 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
   const handleFileChange = (event) => {
     const selected = event.target.files?.[0];
     if (!selected) return;
+    if (selected.size > 4 * 1024 * 1024 && import.meta.env.VITE_VERCEL_DEMO === 'true') {
+      event.target.value = '';
+      setFile(null);
+      setLocalPreviewUrl('');
+      setPreviewResult(null);
+      setError('Choose a photo of 4 MB or less for this demo.');
+      return;
+    }
     setFile(selected);
     setLocalPreviewUrl(URL.createObjectURL(selected));
     setPreviewResult(null);

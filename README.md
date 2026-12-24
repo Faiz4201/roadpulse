@@ -2,10 +2,12 @@
 
 A road hazard map with photo reporting and a municipal dashboard.
 
-[Deploy to Render](https://render.com/deploy?repo=https://github.com/Faiz4201/roadpulse)
+## Deploy on Vercel
 
-Connect GitHub and grant Render access to this repository. Review the free web service and deploy. The frontend and API share one URL. Visit `/api/health` to check the API. Push to a feature branch while developing and merge into `main` to update the site automatically.
+[Import the existing repository](https://vercel.com/new) from GitHub. Choose `Faiz4201/roadpulse`, keep the root directory at `./`, use the Other preset and leave build overrides disabled. The root `vercel.json` builds the React frontend and routes API and image requests to FastAPI. Leave `VITE_API_BASE_URL` unset.
 
-This is a public demo. Anyone can submit and resolve reports. Use test images and locations only. Reports and photos reset on restart, spin-down or redeployment. Configure persistent storage and access controls before collecting real reports.
+After deployment, visit `/api/health`, `/report` and `/municipal`. Enable Git previews for branches and use `main` as the production branch. Merge tested fixes into `main` to publish them.
 
-See the [local development guide](roadpulse/README.md) for setup and separate hosting options.
+This is a public demo. Anyone can submit or resolve reports. Use test photos up to 4 MB and sample locations only. Demo reports and images are temporary and can differ between server instances. Set up persistent storage and access controls before collecting real reports.
+
+See the [development guide](roadpulse/README.md) for local setup.

@@ -198,7 +198,8 @@ class DemoRepository:
         hazards = []
         reports = []
         for idx, item in enumerate(seeds):
-            hid = str(uuid.uuid4())
+            # Seed images must have the same URLs across serverless instances.
+            hid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"roadpulse/demo/{idx}"))
             raw_bytes, ann_bytes, synth_ratio, synth_conf = generate_demo_hazard_images(
                 hazard_type=item["hazard_type"],
                 seed_index=idx,

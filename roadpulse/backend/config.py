@@ -9,6 +9,7 @@ from typing import List
 
 from dotenv import load_dotenv
 
+ON_VERCEL = os.getenv("VERCEL") == "1"
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
@@ -36,7 +37,7 @@ class Settings:
         or not (os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
     )
     public_base_url: str = field(
-        default_factory=lambda: (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:8000").rstrip("/")
+        default_factory=lambda: (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or ("" if ON_VERCEL else "http://localhost:8000")).rstrip("/")
     )
     cors_origins: List[str] = field(
         default_factory=lambda: _parse_list(
@@ -54,7 +55,9 @@ class Settings:
     )
 
     # Local storage paths (used in DEMO_MODE)
-    local_storage_dir: Path = field(default_factory=lambda: BASE_DIR / "local_storage")
+    local_storage_dir: Path = field(
+        default_factory=lambda: Path("/tmp/roadpulse") if ON_VERCEL else BASE_DIR / "local_storage"
+    )
     raw_bucket: str = field(
         default_factory=lambda: os.getenv("SUPABASE_RAW_BUCKET", "hazards-raw")
     )

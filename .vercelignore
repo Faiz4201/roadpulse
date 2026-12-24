@@ -1,0 +1,4 @@
+roadpulse/backend/local_storage/
+**/.env
+**/.venv/
+**/__pycache__/
