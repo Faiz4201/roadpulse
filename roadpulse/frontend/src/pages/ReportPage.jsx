@@ -66,6 +66,7 @@ function DraggableLocationPicker({ position, onChange }) {
 export default function ReportPage({ embedded = false, initialCoords, onSuccess }) {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
 
   const [file, setFile] = useState(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState('');
@@ -316,9 +317,18 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
               ref={fileInputRef}
               type="file"
               accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
+              aria-label="Upload photo from gallery"
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
               capture="environment"
               onChange={handleFileChange}
               className="hidden"
+              aria-label="Take a photo"
             />
             {localPreviewUrl ? (
               <div className="relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-900">
@@ -332,7 +342,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
                   onClick={() => fileInputRef.current?.click()}
                   className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-600 bg-slate-950/90 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur hover:bg-slate-800"
                 >
-                  <Upload className="h-3.5 w-3.5" /> Change Photo
+                  <Upload className="h-3.5 w-3.5" /> Change from Gallery
                 </button>
               </div>
             ) : (
@@ -342,16 +352,23 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
                 className="flex w-full flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-700 bg-slate-900/60 px-4 py-9 text-center transition hover:border-sky-500/70 hover:bg-slate-900"
               >
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400">
-                  <Camera className="h-6 w-6" />
+                  <Upload className="h-6 w-6" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-white">Tap to Snap or Upload Photo</p>
+                  <p className="text-sm font-bold text-white">Upload from Gallery</p>
                   <p className="text-xs text-slate-400">
-                    Supports rear mobile camera capture &amp; gallery images (JPG/PNG)
+                    Choose an existing photo (JPG/PNG)
                   </p>
                 </div>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/50 bg-sky-500/10 px-4 py-3 text-sm font-bold text-sky-200"
+            >
+              <Camera className="h-5 w-5" /> Take Photo
+            </button>
           </div>
 
           {/* 2. Hazard Type Selector Chips */}
