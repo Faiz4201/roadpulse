@@ -190,7 +190,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
           Report a Road Hazard
         </h1>
         <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-          Your photo and pin will be public after submission. Avoid faces, number plates and private details.
+          Your photo and pin will be public after AI screening. Avoid faces, number plates and private details.
         </p>
       </div>
 
@@ -213,7 +213,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
           </div>
           <div>
             <h2 className="text-lg font-bold text-white">
-              {'Sent for review'}
+              {'Queued for AI screening'}
             </h2>
             <p className="mt-1 text-xs text-emerald-200/90">{submitResult.message}</p>
           </div>
@@ -296,7 +296,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
               ) : (
                 <>
                   <MapPin className="h-4 w-4" />
-                  Submit for review
+                  Submit for AI screening
                 </>
               )}
             </button>

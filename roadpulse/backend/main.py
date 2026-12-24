@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from accounts import router, session, table, limit, digest, APIError
+from worker import router as worker_router, WORKER_PATHS
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from config import BASE_DIR, settings
@@ -42,6 +43,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(worker_router)
 
 
 @app.middleware("http")
@@ -50,7 +52,7 @@ async def guard(request: Request, call_next):
     if path.startswith("/api/") and request.method != "OPTIONS":
         if request.method != "GET" and request.headers.get("sec-fetch-site") == "cross-site":
             return JSONResponse({"detail": "Cross-site request blocked"}, 403)
-        if path not in ("/api/health", "/api/auth/login", "/api/auth/register", "/api/logout"):
+        if path not in WORKER_PATHS and path not in ("/api/health", "/api/auth/login", "/api/auth/register", "/api/logout"):
             try:
                 user = await run_in_threadpool(session, request)
             except HTTPException as error:
@@ -230,7 +232,7 @@ async def analyze_and_submit(
                    note=note.strip(), raw_image_url=raw_url, annotated_image_url=annotated_url)
     table("queue").insert({"user_id":request.state.user["id"], "photo_hash":photo_hash,
                            "details":details}).execute()
-    return {"pending":True, "message":"Submitted for review. Track it in My reports."}
+    return {"pending":True, "message":"Queued for automatic Gemma photo screening. If the worker is offline, your report will wait safely. Track it in My reports."}
 
 
 @app.get("/api/hazards")
@@ -299,7 +301,7 @@ def export_csv(
         status=status,
         city=city,
     )
-    csv_bytes = generate_csv(hazards)
+    csv_bytes = generate_csv([h for h in hazards if not h.get("ai_summary", "").startswith("Gemma")])
     return Response(
         content=csv_bytes,
         media_type="text/csv; charset=utf-8",
@@ -323,7 +325,7 @@ def export_pdf(
         city=city,
     )
     pdf_bytes = generate_pdf(
-        hazards=hazards,
+        hazards=[h for h in hazards if not h.get("ai_summary", "").startswith("Gemma")],
         city_filter=city,
         type_filter=hazard_type,
         priority_filter=priority,

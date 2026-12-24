@@ -103,12 +103,12 @@ def logout(request: Request, response: Response):
 
 @router.get("/admin/queue")
 def queue():
-    return table("queue").select("id,created_at,state,details,rp_users(name,username)").order("created_at", desc=True).execute().data
+    return table("queue").select("id,created_at,state,details,verdict,hazard_id,rp_users(name,username)").order("created_at", desc=True).execute().data
 
 
 @router.get("/mine")
 def mine(request: Request):
-    return table("queue").select("id,created_at,state,details,hazard_id").eq(
+    return table("queue").select("id,created_at,state,details,verdict,hazard_id").eq(
         "user_id", request.state.user["id"]).order("created_at",desc=True).execute().data
 
 

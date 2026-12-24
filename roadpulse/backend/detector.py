@@ -496,7 +496,7 @@ class HazardDetector:
         if gray.std() < 9 or gray.mean() < 13 or gray.mean() > 245 or cv2.Laplacian(gray, cv2.CV_64F).var() < 5:
             raise ValueError("Too dark, bright or blurry. Retake in good light and include the road.")
         return AnalysisResult(raw_jpeg, raw_jpeg, [], 0, 0,
-                              "Photo quality passed. A reviewer will check the hazard and road impact.",
+                              "Photo quality passed. The local Gemma worker will screen the hazard after submission.",
                               "Quality check", w, h)
 
 
