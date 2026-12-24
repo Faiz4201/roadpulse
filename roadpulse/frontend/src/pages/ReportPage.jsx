@@ -184,7 +184,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
       <div className="mb-5 pr-10">
         <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
           <Sparkles className="h-3 w-3" />
-          AI Vision Analysis &amp; 20m Dedup
+          Photo review &amp; location
         </div>
         <h1 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
           Report a Road Hazard
@@ -213,7 +213,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
           </div>
           <div>
             <h2 className="text-lg font-bold text-white">
-              {submitResult.merged ? 'Merged with Existing Pin!' : 'Hazard Pinned on Live Map!'}
+              {'Sent for review'}
             </h2>
             <p className="mt-1 text-xs text-emerald-200/90">{submitResult.message}</p>
           </div>
@@ -224,7 +224,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
             >
               <RotateCcw className="h-3.5 w-3.5" /> Report Another
             </button>
-            {!embedded && (
+            {!embedded && submitResult?.hazard && (
               <button
                 onClick={() => navigate(`/?focus=${submitResult.hazard.id}`)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
@@ -243,9 +243,9 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
             <Loader2 className="h-7 w-7 animate-spin" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">Analyzing Road Hazard...</h2>
+            <h2 className="text-base font-bold text-white">Checking photo…</h2>
             <p className="mt-1 text-xs text-slate-400">
-              Running object detection, calculating road-frame coverage, and building your explainable severity score.
+              Checking image quality.
             </p>
           </div>
         </div>
@@ -258,8 +258,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
             <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300">
                 <ScanSearch className="h-4 w-4" />
-                AI Annotated Detection ({previewResult.analysis.box_count} region
-                {previewResult.analysis.box_count !== 1 ? 's' : ''})
+                Report photo
               </span>
               <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-slate-300">
                 {previewResult.analysis.engine}
@@ -268,61 +267,14 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
             <div className="relative aspect-[16/10] w-full bg-slate-950">
               <img
                 src={previewResult.annotated_image_base64}
-                alt="AI detected bounding box preview"
-                className="h-full w-full object-cover"
+                alt="Photo preview"
+                className="h-full w-full object-contain"
               />
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Estimated Severity Score
-                </p>
-                <div className="mt-1 flex items-center gap-2">
-                  <span className="font-mono text-3xl font-extrabold text-white">
-                    {bd.severity_score}
-                  </span>
-                  <span className="text-sm text-slate-400">/100</span>
-                  <SeverityBadge priority={bd.priority} compact />
-                </div>
-              </div>
-              <div className="text-right text-xs text-slate-400">
-                <div>Road Coverage</div>
-                <div className="font-mono text-base font-bold text-white">
-                  {(bd.bbox_area_ratio * 100).toFixed(1)}%
-                </div>
-              </div>
-            </div>
-
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-              <div
-                className={`h-full rounded-full ${prioMeta.barClass}`}
-                style={{ width: `${bd.severity_score}%` }}
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
-                <p className="text-[10px] text-slate-400">Visual (max 55)</p>
-                <p className="font-mono text-sm font-bold text-white">{bd.visual_score}</p>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
-                <p className="text-[10px] text-slate-400">Confidence (max 25)</p>
-                <p className="font-mono text-sm font-bold text-sky-300">{bd.conf_score}</p>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
-                <p className="text-[10px] text-slate-400">Crowd (max 20)</p>
-                <p className="font-mono text-sm font-bold text-emerald-300">{bd.crowd_score}</p>
-              </div>
-            </div>
-
-            <p className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 text-xs leading-relaxed text-slate-300">
-              {previewResult.analysis.ai_summary}
-            </p>
-          </div>
-
+          <p className="text-sm text-slate-200">{previewResult.analysis.ai_summary}</p>
+          <p className="text-sm text-sky-200">{hazardType} · {city} · {coords.map(x=>x.toFixed(5)).join(', ')}</p>
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
             <button
               onClick={() => setPhase('input')}
@@ -339,12 +291,12 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
               {phase === 'submitting' ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Pinning Hazard...
+                  Submitting…
                 </>
               ) : (
                 <>
                   <MapPin className="h-4 w-4" />
-                  Drop Pin on Live Map
+                  Submit for review
                 </>
               )}
             </button>
@@ -373,7 +325,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
                 <img
                   src={localPreviewUrl}
                   alt="Selected road hazard"
-                  className="h-52 w-full object-cover"
+                  className="h-52 w-full object-contain"
                 />
                 <button
                   type="button"
@@ -516,7 +468,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-4 py-3.5 text-sm font-bold text-white shadow-xl shadow-sky-500/25 transition hover:from-sky-400 hover:to-blue-500 active:scale-[0.99]"
           >
             <ScanSearch className="h-4 w-4" />
-            Analyze Road Hazard with AI
+            Check photo and location
           </button>
         </form>
       )}

@@ -117,7 +117,7 @@ export default function HazardDrawer({
               ) : (
                 <Eye className="h-3.5 w-3.5 text-slate-400" />
               )}
-              {showAnnotated ? 'AI Bounding-Box View' : 'Original Raw Capture'}
+              {showAnnotated ? 'Reviewed photo' : 'Original Raw Capture'}
             </span>
             <div className="flex rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px]">
               <button
@@ -138,7 +138,7 @@ export default function HazardDrawer({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                AI Boxes
+                Reviewed
               </button>
             </div>
           </div>
@@ -163,57 +163,6 @@ export default function HazardDrawer({
             >
               Google Maps <ExternalLink className="h-3 w-3" />
             </a>
-          </div>
-        </div>
-
-        {/* Severity Score Progress + Explainable Breakdown */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5 space-y-3">
-          <div className="flex items-end justify-between">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Explainable Severity Score
-              </p>
-              <p className="text-xs text-slate-400">
-                Road area affected: <span className="font-semibold text-slate-200">{((hazard.bbox_area_ratio || 0) * 100).toFixed(1)}%</span>
-              </p>
-            </div>
-            <div className="text-right">
-              <span className="font-mono text-2xl font-extrabold text-white">
-                {hazard.severity_score}
-              </span>
-              <span className="text-xs text-slate-400">/100</span>
-            </div>
-          </div>
-
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${prioMeta.barClass}`}
-              style={{ width: `${Math.min(100, Math.max(0, hazard.severity_score || 0))}%` }}
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 pt-1">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-2 text-center">
-              <p className="text-[10px] font-medium text-slate-400">Visual</p>
-              <p className="font-mono text-sm font-bold text-white">
-                {Number(bd.visual_score).toFixed(1)}
-                <span className="text-[10px] font-normal text-slate-500">/55</span>
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-2 text-center">
-              <p className="text-[10px] font-medium text-slate-400">AI Conf.</p>
-              <p className="font-mono text-sm font-bold text-sky-300">
-                {Number(bd.conf_score).toFixed(1)}
-                <span className="text-[10px] font-normal text-slate-500">/25</span>
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-2 text-center">
-              <p className="text-[10px] font-medium text-slate-400">Crowd</p>
-              <p className="font-mono text-sm font-bold text-emerald-300">
-                {Number(bd.crowd_score).toFixed(1)}
-                <span className="text-[10px] font-normal text-slate-500">/20</span>
-              </p>
-            </div>
           </div>
         </div>
 
@@ -254,7 +203,7 @@ export default function HazardDrawer({
             Still There (+1)
           </button>
 
-          <button
+          {onResolve && <button
             onClick={() => onResolve?.(hazard.id)}
             disabled={isResolved || actionLoading}
             className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45"
@@ -265,7 +214,7 @@ export default function HazardDrawer({
               <CheckCircle2 className="h-4 w-4" />
             )}
             {isResolved ? 'Fixed' : 'Mark Fixed'}
-          </button>
+          </button>}
         </div>
       </div>
     </aside>

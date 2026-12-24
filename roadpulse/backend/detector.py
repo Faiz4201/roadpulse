@@ -278,23 +278,6 @@ class HazardDetector:
                 continue
             selected.append(box)
 
-        # Guarantee at least one centered region proposal in fallback mode so UI stays informative
-        if not selected:
-            x1, y1 = int(w * 0.24), int(h * 0.46)
-            x2, y2 = int(w * 0.76), int(h * 0.80)
-            if hazard_type == "speedbreaker":
-                x1, y1, x2, y2 = int(w * 0.10), int(h * 0.54), int(w * 0.90), int(h * 0.74)
-            selected.append(
-                DetectionBox(
-                    x1=x1,
-                    y1=y1,
-                    x2=x2,
-                    y2=y2,
-                    label=HAZARD_SHORT_LABELS.get(hazard_type, "HAZARD"),
-                    confidence=0.62,
-                )
-            )
-
         return selected
 
     def _run_gemini_verification(
@@ -479,6 +462,15 @@ class HazardDetector:
         ward_or_area: str = "",
     ) -> AnalysisResult:
         """Decode image, run AI detection + optional Gemini verification, return annotated bytes."""
+        from PIL import Image
+        from io import BytesIO
+        try:
+            with Image.open(BytesIO(image_bytes)) as photo:
+                if min(photo.size) < 180 or photo.width * photo.height > 24000000:
+                    raise ValueError("Use a clear photo between 180 pixels and 24 megapixels.")
+                photo.verify()
+        except (OSError, Image.DecompressionBombError, SyntaxError) as exc:
+            raise ValueError("Upload a valid road photo.") from exc
         np_arr = np.frombuffer(image_bytes, dtype=np.uint8)
         image_bgr = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
         if image_bgr is None:
@@ -500,81 +492,12 @@ class HazardDetector:
         ok_raw, raw_buf = cv2.imencode(".jpg", image_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
         raw_jpeg = raw_buf.tobytes() if ok_raw else image_bytes
 
-        boxes: List[DetectionBox] = []
-        engine = "cv-heuristic"
-        gemini_verified = False
-        ai_summary = ""
-        bbox_area_ratio = 0.0
-        ai_confidence = 0.0
-
-        # Stage 1: YOLOv8 for potholes (or general distress attempt)
-        if hazard_type == "pothole":
-            yolo_boxes = self._run_yolo(image_bgr, hazard_type)
-            if yolo_boxes:
-                boxes = yolo_boxes
-                engine = self._yolo_source
-
-        # Stage 2: Gemini Vision verification for non-pothole hazards OR zero YOLO boxes
-        if (hazard_type != "pothole" or not boxes) and settings.gemini_api_key:
-            gem = self._run_gemini_verification(
-                raw_jpeg,
-                hazard_type=hazard_type,
-                image_width=w,
-                image_height=h,
-                city=city,
-                ward_or_area=ward_or_area,
-            )
-            if gem is not None:
-                gemini_verified = bool(gem["verified"])
-                ai_summary = gem["summary"]
-                bbox_area_ratio = gem["road_coverage_ratio"]
-                ai_confidence = gem["confidence"]
-                engine = "gemini-vision"
-                if gem["boxes"]:
-                    boxes = gem["boxes"]
-
-        # Stage 3: OpenCV heuristic fallback if no boxes produced yet
-        if not boxes:
-            boxes = self._run_opencv_heuristic(image_bgr, hazard_type)
-            if engine == "none":
-                engine = "cv-heuristic"
-
-        if bbox_area_ratio <= 0.0:
-            bbox_area_ratio = self._compute_union_ratio(boxes, w, h)
-        if ai_confidence <= 0.0:
-            ai_confidence = max((b.confidence for b in boxes), default=0.6)
-        if not ai_summary:
-            ai_summary = build_fallback_summary(
-                hazard_type=hazard_type,
-                bbox_area_ratio=bbox_area_ratio,
-                ai_confidence=ai_confidence,
-                city=city,
-                ward_or_area=ward_or_area,
-            )
-
-        annotated_bgr = self.draw_annotations(
-            image_bgr=image_bgr,
-            boxes=boxes,
-            hazard_type=hazard_type,
-            engine=engine,
-            area_ratio=bbox_area_ratio,
-        )
-        ok_ann, ann_buf = cv2.imencode(".jpg", annotated_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
-        if not ok_ann:
-            raise RuntimeError("Failed to encode annotated image.")
-
-        return AnalysisResult(
-            annotated_bytes=ann_buf.tobytes(),
-            raw_bytes=raw_jpeg,
-            boxes=boxes,
-            bbox_area_ratio=bbox_area_ratio,
-            ai_confidence=ai_confidence,
-            ai_summary=ai_summary,
-            engine=engine,
-            image_width=w,
-            image_height=h,
-            gemini_verified=gemini_verified,
-        )
+        gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+        if gray.std() < 9 or gray.mean() < 13 or gray.mean() > 245 or cv2.Laplacian(gray, cv2.CV_64F).var() < 5:
+            raise ValueError("Too dark, bright or blurry. Retake in good light and include the road.")
+        return AnalysisResult(raw_jpeg, raw_jpeg, [], 0, 0,
+                              "Photo quality passed. A reviewer will check the hazard and road impact.",
+                              "Quality check", w, h)
 
 
 def generate_demo_hazard_images(

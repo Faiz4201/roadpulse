@@ -131,3 +131,15 @@
   filter: grayscale(0.4);
 }
 @media (min-width: 640px) { .leaflet-bottom.leaflet-left { bottom: 108px; } }
+.entry {
+  min-height:100dvh; display:grid; place-items:center; padding:32px 24px;
+  background:radial-gradient(ellipse at 85% 0%,#0c3956,transparent 54%),#020617;
+}
+.entry label {display:block;font-size:14px;font-weight:600}
+.entry input {display:block;width:100%;font-size:16px;margin-top:7px;border-radius:14px;border:1px solid #334155;background:#0f172a;padding:14px;color:white}
+.entry input:focus {outline:2px solid #38bdf8}
+@media(max-width:640px){
+ input,select,textarea {font-size:16px!important}
+ .leaflet-control-zoom a {width:38px!important;height:38px!important;line-height:38px!important}
+ .leaflet-bottom.leaflet-left {bottom:10px}
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm ci --prefix roadpulse/frontend --include=dev",
+  "installCommand": "npm ci --prefix roadpulse/frontend --include=dev --ignore-scripts",
   "buildCommand": "VITE_VERCEL_DEMO=true npm run build --prefix roadpulse/frontend",
   "outputDirectory": "roadpulse/frontend/dist",
   "functions": {
@@ -14,6 +14,8 @@
     { "source": "/api/:path*", "destination": "/api/handler" },
     { "source": "/media/:path*", "destination": "/api/handler" },
     { "source": "/report", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/index.html" },
+    { "source": "/mine", "destination": "/index.html" },
     { "source": "/municipal", "destination": "/index.html" }
   ]
 }

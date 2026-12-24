@@ -13,10 +13,11 @@ function buildQuery(params = {}) {
 
 async function handleJson(response) {
   if (!response.ok) {
+    if (response.status === 401 && !response.url.includes("/auth/") && !response.url.endsWith("/me")) location.reload();
     let detail = `Request failed (${response.status})`;
     try {
       const payload = await response.json();
-      if (payload?.detail) detail = payload.detail;
+      if (payload?.detail) detail = typeof payload.detail === "string" ? payload.detail : "Check your username and password length.";
     } catch {
       // ignore non-JSON error bodies
     }
@@ -104,4 +105,10 @@ export function getCsvExportUrl(filters = {}) {
 
 export function getPdfExportUrl(filters = {}) {
   return `${API_BASE_URL}/api/reports/export/pdf${buildQuery(filters)}`;
+}
+
+export async function request(path, options={}) {
+  const response=await fetch(API_BASE_URL+'/api'+path,{credentials:'include',...options});
+  if (response.status===401 && !path.startsWith('/auth') && path!=='/me') location.reload();
+  return handleJson(response);
 }

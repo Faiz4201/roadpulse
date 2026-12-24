@@ -101,7 +101,7 @@ def generate_csv(hazards: List[Dict[str, Any]]) -> bytes:
             "Updated At (UTC)",
             "Raw Image URL",
             "Annotated Image URL",
-            "AI Municipal Summary",
+            "Review Summary",
         ]
     )
     for h in hazards:
@@ -231,7 +231,7 @@ def generate_pdf(
         ],
         [
             Paragraph(
-                "Crowdsourced, AI-Verified Ground-Level Road Quality Report &amp; Formal Grievance Package",
+                "Crowdsourced, Admin-reviewed Ground-Level Road Quality Report &amp; Formal Grievance Package",
                 subtitle_style,
             ),
             Paragraph("", subtitle_style),
@@ -267,7 +267,7 @@ def generate_pdf(
             Paragraph(f"<font size='7' color='#64748B'>TOTAL RECORDS</font><br/><font size='16'><b>{total}</b></font><br/><font size='7' color='#475569'>{open_count} active / open</font>", body_style),
             Paragraph(f"<font size='7' color='#64748B'>HIGH PRIORITY</font><br/><font size='16' color='#DC2626'><b>{high_count}</b></font><br/><font size='7' color='#475569'>Severity score &gt;= 70</font>", body_style),
             Paragraph(f"<font size='7' color='#64748B'>CITIZEN CONFIRMATIONS</font><br/><font size='16' color='#0284C7'><b>{total_conf}</b></font><br/><font size='7' color='#475569'>Deduplicated (20m radius)</font>", body_style),
-            Paragraph(f"<font size='7' color='#64748B'>AVG SEVERITY INDEX</font><br/><font size='16' color='#0F172A'><b>{avg_sev}/100</b></font><br/><font size='7' color='#475569'>Explainable AI formula</font>", body_style),
+            Paragraph(f"<font size='7' color='#64748B'>AVG SEVERITY INDEX</font><br/><font size='16' color='#0F172A'><b>{avg_sev}/100</b></font><br/><font size='7' color='#475569'>Reviewer priority</font>", body_style),
         ]
     ]
     kpi_table = Table(kpi_cells, colWidths=[45.5 * mm] * 4)
@@ -310,13 +310,11 @@ def generate_pdf(
         f"<b>To:</b> The Municipal Commissioner / Executive Engineer (Roads &amp; PWD), "
         f"{settings.default_authority}<br/>"
         f"<b>Subject:</b> Urgent Remediation Request — {high_count} High-Priority &amp; {total} Total "
-        f"AI-Verified Road Hazards ({city_label}) [Ref: {dossier_ref}]<br/><br/>"
+        f"Admin-reviewed Road Hazards ({city_label}) [Ref: {dossier_ref}]<br/><br/>"
         "Respected Sir/Madam,<br/>"
         f"This dossier compiles <b>{total} crowdsourced ground-level road hazards</b> ({type_summary}) "
         f"recorded within <b>{city_label}</b> via the RoadPulse civic monitoring system (scope: {filter_desc}). "
-        "Each report has been analyzed with computer vision to measure visible road-surface impact, "
-        "deduplicated geospatially within a 20-meter radius using PostGIS, and ranked with an explainable "
-        "0–100 Severity Score combining visual extent (55 pts), AI confidence (25 pts), and citizen confirmations (20 pts). "
+        "Reports are reviewed and grouped within 20 metres. Scores indicate reviewer priority. "
         "We respectfully request prioritized inspection and repair—beginning with all HIGH-priority locations "
         "flagged in red below—and status updates upon remediation."
     )
@@ -346,7 +344,7 @@ def generate_pdf(
             Paragraph("<b>Severity</b>", small_style),
             Paragraph("<b>Ward / GPS Link</b>", small_style),
             Paragraph("<b>Conf.</b>", small_style),
-            Paragraph("<b>AI Municipal Summary</b>", small_style),
+            Paragraph("<b>Review Summary</b>", small_style),
         ]
     ]
     row_styles = [
@@ -418,7 +416,7 @@ def generate_pdf(
     evidence_items = hazards[:10]
     if evidence_items:
         story.append(PageBreak())
-        story.append(Paragraph("Photographic Evidence Annex (AI Bounding-Box Detections)", h2_style))
+        story.append(Paragraph("Photographic Evidence Annex", h2_style))
         story.append(
             Paragraph(
                 "Annotated images highlight the detected road hazard region(s) and road-frame coverage "
@@ -483,7 +481,7 @@ def generate_pdf(
     story.append(
         Paragraph(
             f"Generated automatically by RoadPulse ({dossier_ref}). Severity scores are computed deterministically "
-            "from visual impact, AI confidence, and deduplicated citizen confirmations.",
+            "from reviewed priority tiers (25 low, 55 medium, 85 high).",
             small_style,
         )
     )

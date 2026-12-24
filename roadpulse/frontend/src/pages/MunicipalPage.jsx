@@ -158,6 +158,11 @@ export default function MunicipalPage() {
             <FileText className="h-4 w-4" />
             Generate PDF Dossier
           </a>
+          <a className="rounded-xl bg-sky-700 px-4 py-3 text-sm font-semibold"
+            href={'mailto:?subject='+encodeURIComponent('Road hazard report')+'&body='+encodeURIComponent(buildGrievanceEmailDraft(filteredHazards, DEFAULT_CITY))}>
+            Open government email draft
+          </a>
+          <p className="text-xs text-slate-300">Enter the authority’s verified address and attach the downloaded files before sending.</p>
           <button
             onClick={handleCopyEmail}
             className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2.5 text-xs font-bold text-sky-300 transition hover:bg-sky-500/20"
@@ -359,7 +364,7 @@ export default function MunicipalPage() {
                 <th className="px-4 py-3">Severity</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Conf.</th>
-                <th className="px-4 py-3">AI Summary</th>
+                <th className="px-4 py-3">Review summary</th>
                 <th className="px-4 py-3 text-right">Links</th>
               </tr>
             </thead>

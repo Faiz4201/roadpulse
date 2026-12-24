@@ -18,7 +18,7 @@ import ReportModal from '../components/ReportModal';
 import { fetchHazards, confirmHazard, resolveHazard } from '../lib/api';
 import { DEFAULT_CENTER, HAZARD_TYPES } from '../lib/constants';
 
-export default function MapPage() {
+export default function MapPage({admin}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [hazards, setHazards] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -136,7 +136,7 @@ export default function MapPage() {
       setHazards((prev) => prev.map((h) => (h.id === id ? updated : h)));
       setSelectedHazard(updated);
       showToast(
-        `Confirmed! Score recalculated to ${updated.severity_score}/100 (${updated.confirmations_count}x).`,
+        `Confirmed (${updated.confirmations_count}x).`,
         'success'
       );
     } catch (err) {
@@ -162,6 +162,11 @@ export default function MapPage() {
   };
 
   const handleSubmitted = async (result) => {
+    if (result.pending) {
+      setPin(null);
+      showToast(result.message, 'success');
+      return;
+    }
     setPin(null);
     setActiveType('all');
     setViewMode('pins');
@@ -180,7 +185,7 @@ export default function MapPage() {
   };
 
   return (
-    <div className={`relative h-[calc(100vh-3.5rem)] w-full overflow-hidden bg-slate-950 ${tileStyle === "dark" ? "rp-dark-tiles" : ""}`}>
+    <div className={`relative h-[calc(100dvh-3.5rem)] w-full overflow-hidden bg-slate-950 ${tileStyle === "dark" ? "rp-dark-tiles" : ""}`}>
       {/* Live Interactive Leaflet Map */}
       <HazardMap
         hazards={hazards}
@@ -280,7 +285,7 @@ export default function MapPage() {
         </div>
       </div>
 
-      <div className="absolute left-3 top-28 z-[710] flex flex-wrap gap-2 text-xs sm:top-20">
+      <div className="absolute left-3 top-[112px] z-[710] flex flex-wrap gap-2 text-xs sm:top-20">
         <div className="rounded-full bg-slate-950/95 px-3 py-2 text-slate-100 shadow-lg">
           <span className={offline ? 'text-amber-400' : 'text-emerald-400'}>● </span>
           {offline ? 'Offline' : live ? 'Live' : 'Refreshes every 15s'}
@@ -342,7 +347,7 @@ export default function MapPage() {
         hazard={selectedHazard}
         onClose={() => setSelectedHazard(null)}
         onConfirm={handleConfirm}
-        onResolve={handleResolve}
+        onResolve={admin ? handleResolve : null}
         actionLoading={actionLoading}
       />
 

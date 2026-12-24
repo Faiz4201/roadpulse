@@ -125,7 +125,7 @@ ${city} Municipal Corporation
 
 Respected Sir/Madam,
 
-I am submitting an AI-verified, crowdsourced road safety dossier compiled via RoadPulse covering ${open.length} active ground-level road hazards in ${city} (${totalConf} total citizen confirmations, deduplicated within a 20m radius).
+I am submitting a reviewed, crowdsourced road safety dossier compiled via RoadPulse covering ${open.length} active ground-level road hazards in ${city} (${totalConf} total citizen confirmations, deduplicated within a 20m radius).
 
 Priority Breakdown:
 - HIGH Priority (Score >= 70): ${high.length}
@@ -135,7 +135,7 @@ Priority Breakdown:
 Most Urgent Locations Requiring Immediate Repair:
 ${topList || 'See attached CSV/PDF dossier for full coordinates.'}
 
-Attached: RoadPulse Municipal Grievance Dossier (PDF with AI bounding-box evidence photos) and structured CSV register with exact GPS links.
+Attached: RoadPulse Municipal Grievance Dossier (PDF with evidence photos) and structured CSV register with exact GPS links.
 
 Requesting inspection, repair timeline, and grievance tracking reference number.
 

@@ -7,11 +7,14 @@ import logging
 from collections import Counter
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Request, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from accounts import router, session, table, limit, digest, APIError
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from config import BASE_DIR, settings
 from db import repository
 from detector import detector
@@ -37,6 +40,32 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(router)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    path = request.url.path.rstrip("/")
+    if path.startswith("/api/") and request.method != "OPTIONS":
+        if request.method != "GET" and request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"detail": "Cross-site request blocked"}, 403)
+        if path not in ("/api/health", "/api/auth/login", "/api/auth/register", "/api/logout"):
+            try:
+                user = await run_in_threadpool(session, request)
+            except HTTPException as error:
+                return JSONResponse({"detail": error.detail}, error.status_code)
+            request.state.user = user
+            if user["must_change"] and path not in ("/api/me", "/api/auth/change"):
+                return JSONResponse({"detail": "Set your password first."}, 403)
+            if (path.startswith(("/api/admin/", "/api/reports/")) or path == "/api/stats"
+                    or path.endswith("/resolve")) and not user["is_admin"]:
+                return JSONResponse({"detail": "Admin access required."}, 403)
+    response = await call_next(request)
+    if path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
 
 # Serve local raw/annotated images when running in DEMO_MODE
 settings.ensure_local_dirs()
@@ -120,6 +149,7 @@ def get_stats(city: Optional[str] = Query(default=None)) -> Dict[str, Any]:
 
 @app.post("/api/hazards/analyze")
 async def analyze_preview(
+    request: Request,
     image: UploadFile = File(...),
     hazard_type: str = Form(...),
     city: str = Form(""),
@@ -127,7 +157,10 @@ async def analyze_preview(
 ) -> Dict[str, Any]:
     """Preview AI detection, annotated image, and severity breakdown without saving."""
     h_type = _validate_hazard_type(hazard_type)
-    raw_bytes = await image.read()
+    limit("photo:" + request.state.user["id"], 30)
+    raw_bytes = await image.read(4194305)
+    if len(raw_bytes) > 4194304:
+        raise HTTPException(413, "Use a photo under 4 MB.")
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
 
@@ -141,25 +174,19 @@ async def analyze_preview(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    breakdown = calculate_severity(
-        bbox_area_ratio=analysis.bbox_area_ratio,
-        ai_confidence=analysis.ai_confidence,
-        confirmations_count=1,
-    )
-
     return {
         "hazard_type": h_type,
         "annotated_image_base64": "data:image/jpeg;base64,"
         + base64.b64encode(analysis.annotated_bytes).decode("ascii"),
-        "raw_image_base64": "data:image/jpeg;base64,"
-        + base64.b64encode(analysis.raw_bytes).decode("ascii"),
+
         "analysis": analysis.to_dict(),
-        "score_breakdown": breakdown,
+        "review_required": True,
     }
 
 
 @app.post("/api/hazards/analyze-and-submit")
 async def analyze_and_submit(
+    request: Request,
     image: UploadFile = File(...),
     hazard_type: str = Form(...),
     latitude: float = Form(...),
@@ -173,7 +200,10 @@ async def analyze_and_submit(
     if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
         raise HTTPException(status_code=400, detail="Invalid GPS latitude/longitude coordinates.")
 
-    raw_bytes = await image.read()
+    limit("photo:" + request.state.user["id"], 30)
+    raw_bytes = await image.read(4194305)
+    if len(raw_bytes) > 4194304:
+        raise HTTPException(413, "Use a photo under 4 MB.")
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
 
@@ -187,37 +217,20 @@ async def analyze_and_submit(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    raw_url, annotated_url = repository.upload_images(
-        raw_bytes=analysis.raw_bytes,
-        annotated_bytes=analysis.annotated_bytes,
-    )
-
-    hazard, merged = repository.submit_hazard(
-        hazard_type=h_type,
-        latitude=latitude,
-        longitude=longitude,
-        bbox_area_ratio=analysis.bbox_area_ratio,
-        ai_confidence=analysis.ai_confidence,
-        ai_summary=analysis.ai_summary,
-        raw_image_url=raw_url,
-        annotated_image_url=annotated_url,
-        note=note.strip(),
-        city=city.strip() or settings.default_city,
-        ward_or_area=ward_or_area.strip(),
-    )
-
-    return {
-        "merged": merged,
-        "message": (
-            f"Merged with existing nearby hazard (within {int(settings.dedup_radius_meters)}m). "
-            f"Confirmations updated to {hazard['confirmations_count']}."
-            if merged
-            else "New road hazard analyzed and pinned on the live map."
-        ),
-        "hazard": hazard,
-        "analysis": analysis.to_dict(),
-        "score_breakdown": hazard["score_breakdown"],
-    }
+    import hashlib
+    photo_hash = hashlib.sha256(analysis.raw_bytes).hexdigest()
+    if table("queue").select("id").eq("photo_hash", photo_hash).limit(1).execute().data:
+        raise HTTPException(409, "That photo was already submitted. Use a fresh photo.")
+    if any(len(x)>100 or x.strip().startswith(("=", "+", "-", "@")) or "<" in x or ">" in x
+           for x in (city, ward_or_area)) or len(note)>1000:
+        raise HTTPException(400, "Check your location and note.")
+    raw_url, annotated_url = repository.upload_images(analysis.raw_bytes, analysis.annotated_bytes)
+    details = dict(hazard_type=h_type, latitude=latitude, longitude=longitude,
+                   city=city.strip() or settings.default_city, ward_or_area=ward_or_area.strip(),
+                   note=note.strip(), raw_image_url=raw_url, annotated_image_url=annotated_url)
+    table("queue").insert({"user_id":request.state.user["id"], "photo_hash":photo_hash,
+                           "details":details}).execute()
+    return {"pending":True, "message":"Submitted for review. Track it in My reports."}
 
 
 @app.get("/api/hazards")
@@ -247,18 +260,19 @@ def get_hazard(hazard_id: str) -> Dict[str, Any]:
     hazard = repository.get_hazard(hazard_id)
     if not hazard:
         raise HTTPException(status_code=404, detail="Hazard not found.")
+    hazard.pop("reports", None)
     return hazard
 
 
 @app.post("/api/hazards/{hazard_id}/confirm")
-def confirm_hazard(hazard_id: str) -> Dict[str, Any]:
-    updated = repository.confirm_hazard(hazard_id)
-    if not updated:
-        raise HTTPException(status_code=404, detail="Hazard not found.")
-    return {
-        "message": "Confirmation recorded. Severity score recalculated.",
-        "hazard": updated,
-    }
+def confirm_hazard(hazard_id: str, request: Request):
+    try:
+        repository.client.rpc("rp_vote", {"uid":request.state.user["id"], "hid":hazard_id}).execute()
+    except APIError as exc:
+        raise HTTPException(409, "Already confirmed or closed.") from exc
+    updated = repository.get_hazard(hazard_id)
+    updated.pop("reports",None)
+    return {"hazard": updated}
 
 
 @app.patch("/api/hazards/{hazard_id}/resolve")
@@ -330,6 +344,8 @@ if settings.serve_frontend:
 
     @app.get("/", include_in_schema=False)
     @app.get("/report", include_in_schema=False)
+    @app.get("/mine", include_in_schema=False)
+    @app.get("/admin", include_in_schema=False)
     @app.get("/municipal", include_in_schema=False)
     def frontend():
         return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
