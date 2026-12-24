@@ -1,3 +1,4 @@
+import { watchHazards } from '../lib/live';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -25,6 +26,12 @@ export default function MapPage() {
   const [viewMode, setViewMode] = useState('pins'); // 'pins' | 'heatmap'
   const [tileStyle, setTileStyle] = useState('dark'); // 'dark' | 'osm'
   const [center, setCenter] = useState(DEFAULT_CENTER);
+  const [tracking, setTracking] = useState(false);
+  const [accuracy, setAccuracy] = useState(0);
+  const [pin, setPin] = useState(null);
+  const [live, setLive] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const request = React.useRef(0);
   const [userCoords, setUserCoords] = useState(null);
   const [selectedHazard, setSelectedHazard] = useState(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -39,26 +46,31 @@ export default function MapPage() {
   }, []);
 
   const loadHazards = useCallback(async (typeFilter = activeType) => {
+    const seq = ++request.current;
     try {
       setLoading(true);
       const data = await fetchHazards({
         hazard_type: typeFilter === 'all' ? undefined : typeFilter,
       });
+      if (seq !== request.current) return [];
+      setOffline(false);
       const list = data.hazards || [];
       setHazards(list);
 
       // Sync open drawer item if still present
       setSelectedHazard((prev) => {
         if (!prev) return null;
-        return list.find((h) => h.id === prev.id) || prev;
+        return list.find((h) => h.id === prev.id) || null;
       });
 
       return list;
     } catch (err) {
+      if (seq !== request.current) return [];
+      setOffline(true);
       showToast(`Could not load hazards: ${err.message}`, 'error');
       return [];
     } finally {
-      setLoading(false);
+      if (seq === request.current) setLoading(false);
     }
   }, [activeType, showToast]);
 
@@ -81,25 +93,34 @@ export default function MapPage() {
     };
   }, [activeType]);
 
-  // Gently attempt GPS centering without blocking map render
-  const handleLocateMe = useCallback(() => {
-    if (!navigator.geolocation) {
-      showToast('Geolocation not supported in this browser.', 'error');
+  useEffect(() => watchHazards(() => loadHazards(), setLive), [loadHazards]);
+
+  useEffect(() => {
+    if (!tracking) {
+      setUserCoords(null);
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords = [pos.coords.latitude, pos.coords.longitude];
-        setUserCoords(coords);
-        setCenter(coords);
-        showToast('Centered on your GPS location.', 'success');
-      },
-      () => {
-        showToast('Location permission declined — showing default Lucknow map.', 'info');
-      },
-      { enableHighAccuracy: true, timeout: 6000 }
-    );
-  }, [showToast]);
+    if (!navigator.geolocation) {
+      showToast('GPS unavailable. Tap the map to place a pin.', 'error');
+      setTracking(false);
+      return;
+    }
+    let active = true;
+    let first = true;
+    const watch = navigator.geolocation.watchPosition(({ coords }) => {
+      if (!active) return;
+      const point = [coords.latitude, coords.longitude];
+      setUserCoords(point);
+      setAccuracy(Math.round(coords.accuracy));
+      if (first) setCenter(point);
+      first = false;
+    }, error => {
+      if (!active) return;
+      setTracking(false);
+      showToast(error.code === 1 ? 'Location blocked. Allow location or tap the map.' : 'GPS unavailable. Tap the map instead.', 'error');
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
+    return () => { active = false; navigator.geolocation.clearWatch(watch); };
+  }, [tracking, showToast]);
 
   const stats = useMemo(() => {
     const open = hazards.filter((h) => h.status !== 'resolved');
@@ -141,7 +162,10 @@ export default function MapPage() {
   };
 
   const handleSubmitted = async (result) => {
-    const updatedList = await loadHazards(activeType);
+    setPin(null);
+    setActiveType('all');
+    setViewMode('pins');
+    const updatedList = await loadHazards('all');
     const pinned = result?.hazard;
     if (pinned) {
       const match = updatedList.find((h) => h.id === pinned.id) || pinned;
@@ -162,14 +186,18 @@ export default function MapPage() {
         hazards={hazards}
         center={center}
         selectedHazard={selectedHazard}
-        onSelectHazard={setSelectedHazard}
+        location={userCoords}
+        accuracy={accuracy}
+        pin={pin}
+        onPin={point => { setSelectedHazard(null); setPin(point); }}
+        onSelectHazard={h => { setPin(null); setSelectedHazard(h); }}
         viewMode={viewMode}
       />
 
       {/* Floating Filter & Control Bar */}
       <div className="pointer-events-none absolute inset-x-0 top-3 z-[800] flex flex-col gap-2 px-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
         {/* Hazard Type Filter Pills */}
-        <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-700/70 bg-slate-950/88 p-1.5 shadow-2xl backdrop-blur-xl no-scrollbar">
+        <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-700/70 bg-slate-950/95 p-1.5 shadow-2xl backdrop-blur-xl no-scrollbar">
           <button
             onClick={() => setActiveType('all')}
             className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
@@ -200,7 +228,7 @@ export default function MapPage() {
 
         {/* Map View & Utility Toggles */}
         <div className="pointer-events-auto flex items-center gap-1.5 self-start sm:self-auto">
-          <div className="flex items-center rounded-xl border border-slate-700/70 bg-slate-950/88 p-1 shadow-xl backdrop-blur-xl">
+          <div className="flex items-center rounded-xl border border-slate-700/70 bg-slate-950/95 p-1 shadow-xl backdrop-blur-xl">
             <button
               onClick={() => setViewMode('pins')}
               className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
@@ -227,23 +255,24 @@ export default function MapPage() {
 
           <button
             onClick={() => setTileStyle((prev) => (prev === 'dark' ? 'osm' : 'dark'))}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-950/88 text-slate-300 shadow-xl backdrop-blur-xl transition hover:bg-slate-800 hover:text-sky-300"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-950/95 text-slate-300 shadow-xl backdrop-blur-xl transition hover:bg-slate-800 hover:text-sky-300"
             title={`Switch to ${tileStyle === 'dark' ? 'OpenStreetMap Street' : 'Dark Civic'} tiles`}
           >
             <Layers className="h-4 w-4" />
           </button>
 
           <button
-            onClick={handleLocateMe}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-950/88 text-slate-300 shadow-xl backdrop-blur-xl transition hover:bg-slate-800 hover:text-sky-300"
-            title="Center on my GPS location"
+            onClick={() => { setSelectedHazard(null); setTracking(!tracking); }}
+            aria-pressed={tracking}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-950/95 text-slate-300 shadow-xl backdrop-blur-xl transition hover:bg-slate-800 hover:text-sky-300"
+            title={tracking ? 'Stop live location' : 'Show my live location'}
           >
-            <Crosshair className="h-4 w-4" />
+            <Crosshair className={tracking ? "h-5 w-5 text-sky-400" : "h-4 w-4"} />
           </button>
 
           <button
             onClick={() => loadHazards(activeType)}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-950/88 text-slate-300 shadow-xl backdrop-blur-xl transition hover:bg-slate-800 hover:text-sky-300"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-950/95 text-slate-300 shadow-xl backdrop-blur-xl transition hover:bg-slate-800 hover:text-sky-300"
             title="Refresh live pins"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin text-sky-400' : ''}`} />
@@ -251,8 +280,28 @@ export default function MapPage() {
         </div>
       </div>
 
+      <div className="absolute left-3 top-28 z-[710] flex flex-wrap gap-2 text-xs sm:top-20">
+        <div className="rounded-full bg-slate-950/95 px-3 py-2 text-slate-100 shadow-lg">
+          <span className={offline ? 'text-amber-400' : 'text-emerald-400'}>● </span>
+          {offline ? 'Offline' : live ? 'Live' : 'Refreshes every 15s'}
+        </div>
+        <button className="rounded-full bg-sky-700 px-3 py-2 font-bold text-white shadow-lg"
+          onClick={() => { setSelectedHazard(null); if (userCoords) setCenter([...userCoords]); else setTracking(true); }}>
+          {userCoords ? 'Recenter ±' + accuracy + ' m' : tracking ? 'Locating…' : 'My location'}
+        </button>
+        {tracking && <button className="rounded-full bg-slate-950 px-3 text-white" onClick={() => setTracking(false)}>Stop GPS</button>}
+      </div>
+
+      {!selectedHazard && <div className="absolute bottom-24 right-4 z-[750] rounded-2xl border border-slate-700 bg-slate-950/95 px-4 py-3 text-xs text-white shadow-xl">
+        {pin ? <>
+          <div className="mb-1 font-semibold text-sky-300">Drag pin or tap to move</div>
+          {pin.map(n => n.toFixed(5)).join(', ')}
+          <button className="ml-3 text-sky-300 underline" onClick={() => setPin(null)}>Clear</button>
+        </> : 'Tap the map to drop a pin'}
+      </div>}
+
       {/* Bottom-left Compact Legend & Live Counters */}
-      <div className="pointer-events-auto absolute bottom-5 left-3 z-[750] hidden flex-col gap-2 rounded-2xl border border-slate-800/90 bg-slate-950/88 p-3 shadow-2xl backdrop-blur-xl sm:flex">
+      <div className="pointer-events-auto absolute bottom-5 left-3 z-[750] hidden flex-col gap-2 rounded-2xl border border-slate-800/90 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-xl sm:flex">
         <div className="flex items-center gap-3 border-b border-slate-800 pb-2 text-xs">
           <div>
             <span className="font-mono text-base font-extrabold text-white">{stats.open}</span>
@@ -285,7 +334,7 @@ export default function MapPage() {
         }`}
       >
         <Plus className="h-5 w-5" strokeWidth={2.75} />
-        <span>Report Hazard</span>
+        <span>{pin ? 'Add photo to pin' : 'Report Hazard'}</span>
       </button>
 
       {/* Hazard Detail Drawer / Bottom Sheet */}
@@ -301,7 +350,7 @@ export default function MapPage() {
       <ReportModal
         isOpen={reportOpen}
         onClose={() => setReportOpen(false)}
-        initialCoords={userCoords || center}
+        initialCoords={pin || userCoords || center}
         onSubmitted={handleSubmitted}
       />
 

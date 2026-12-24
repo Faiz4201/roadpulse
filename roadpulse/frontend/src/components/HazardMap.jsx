@@ -1,6 +1,6 @@
 import StreetTiles from './StreetTiles';
 import React, { useEffect, useMemo } from 'react';
-import { MapContainer, Marker, Circle, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Circle, CircleMarker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { DEFAULT_CENTER, getMarkerColor } from '../lib/constants';
@@ -47,18 +47,37 @@ function MapViewController({ center, zoom, focusHazard }) {
         duration: 0.65,
       });
     }
-  }, [focusHazard, map]);
+  }, [focusHazard?.id, map]);
 
   useEffect(() => {
     if (center && Array.isArray(center) && !focusHazard) {
       map.setView(center, zoom || 13, { animate: false });
     }
-  }, [center?.[0], center?.[1]]);
+  }, [center]);
 
   return null;
 }
 
+const draftIcon = L.divIcon({
+  className: '',
+  iconSize: [32, 32], iconAnchor: [16, 32],
+  html: '<div style="width:28px;height:28px;background:#0284c7;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 3px 10px #0009"></div>',
+});
+
+function MapTools({ onPin }) {
+  const map = useMapEvents({ click({ latlng }) {
+    const { lat, lng } = latlng.wrap();
+    onPin([lat, lng]);
+  } });
+  useEffect(() => {
+    const zoom = L.control.zoom({ position: 'bottomleft' }).addTo(map);
+    return () => zoom.remove();
+  }, [map]);
+  return null;
+}
+
 export default function HazardMap({
+  location, accuracy, pin, onPin,
   hazards = [],
   center = DEFAULT_CENTER,
   selectedHazard = null,
@@ -80,11 +99,22 @@ export default function HazardMap({
       center={center}
       zoom={13}
       scrollWheelZoom={true}
-      zoomControl={true}
+      zoomControl={false}
+      doubleClickZoom={false}
       className="h-full w-full z-0"
     >
       <StreetTiles />
-      <MapViewController center={center} zoom={13} focusHazard={selectedHazard} />
+      <MapTools onPin={onPin} />
+      {location && <>
+        <Circle center={location} radius={accuracy} interactive={false} pathOptions={{color:'#38bdf8', weight:1, fillOpacity:0.12}} />
+        <CircleMarker center={location} radius={8} interactive={false} pathOptions={{color:'white', weight:3, fillColor:'#0284ff', fillOpacity:1}} />
+      </>}
+      {pin && <Marker position={pin} icon={draftIcon} draggable zIndexOffset={1000}
+        eventHandlers={{dragend(e) {
+          const {lat, lng} = e.target.getLatLng().wrap();
+          onPin([lat, lng]);
+        }}} />}
+      <MapViewController center={center} zoom={location ? 16 : 13} focusHazard={selectedHazard} />
 
       {viewMode === 'heatmap'
         ? hazards.map((h) => {

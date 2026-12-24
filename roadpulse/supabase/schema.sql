@@ -135,9 +135,10 @@ CREATE POLICY "Public read hazards"
     USING (true);
 
 DROP POLICY IF EXISTS "Public read hazard reports" ON public.hazard_reports;
-CREATE POLICY "Public read hazard reports"
-    ON public.hazard_reports FOR SELECT
-    USING (true);
+REVOKE ALL ON public.hazard_reports FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.hazards FROM anon, authenticated;
+GRANT SELECT ON public.hazards TO anon, authenticated;
+GRANT ALL ON public.hazards, public.hazard_reports TO service_role;
 
 DROP POLICY IF EXISTS "Service role manage hazards" ON public.hazards;
 CREATE POLICY "Service role manage hazards"
@@ -160,17 +161,13 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('hazards-annotated', 'hazards-annotated', true)
 ON CONFLICT (id) DO NOTHING;
 
-DROP POLICY IF EXISTS "Public read raw hazard images" ON storage.objects;
-CREATE POLICY "Public read raw hazard images"
-    ON storage.objects FOR SELECT
-    USING (bucket_id IN ('hazards-raw', 'hazards-annotated'));
-
-DROP POLICY IF EXISTS "Service role upload hazard images" ON storage.objects;
-CREATE POLICY "Service role upload hazard images"
-    ON storage.objects FOR INSERT
-    WITH CHECK (bucket_id IN ('hazards-raw', 'hazards-annotated') AND auth.role() = 'service_role');
-
--- ============================================================================
--- Done! Enable Realtime on `hazards` in Dashboard -> Database -> Replication
--- if you want live push updates across connected clients.
--- ============================================================================
+-- Published photos are served by URL. Keep report notes and bucket listings private.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'hazards'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.hazards;
+    END IF;
+END $$;

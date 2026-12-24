@@ -130,3 +130,4 @@
   opacity: 0.52;
   filter: grayscale(0.4);
 }
+@media (min-width: 640px) { .leaflet-bottom.leaflet-left { bottom: 108px; } }

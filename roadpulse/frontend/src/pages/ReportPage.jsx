@@ -35,11 +35,13 @@ const pinIcon = L.divIcon({
 });
 
 function DraggableLocationPicker({ position, onChange }) {
-  useMapEvents({
+  const map = useMapEvents({
     click(e) {
       onChange([e.latlng.lat, e.latlng.lng]);
     },
   });
+
+  React.useEffect(() => { map.panTo(position); }, [map, position]);
 
   const eventHandlers = useMemo(
     () => ({
@@ -87,7 +89,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
       setFile(null);
       setLocalPreviewUrl('');
       setPreviewResult(null);
-      setError('Choose a photo of 4 MB or less for this demo.');
+      setError('Choose a photo of 4 MB or less for upload.');
       return;
     }
     setFile(selected);
@@ -188,7 +190,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
           Report a Road Hazard
         </h1>
         <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-          Snap a ground-level photo. RoadPulse detects bounding boxes, calculates an explainable 0–100 Severity Score, and merges duplicate pins within 20 meters.
+          Your photo and pin will be public after submission. Avoid faces, number plates and private details.
         </p>
       </div>
 
