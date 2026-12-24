@@ -1,5 +1,6 @@
+import StreetTiles from './StreetTiles';
 import React, { useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Circle, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { DEFAULT_CENTER, getMarkerColor } from '../lib/constants';
@@ -63,13 +64,7 @@ export default function HazardMap({
   selectedHazard = null,
   onSelectHazard,
   viewMode = 'pins', // 'pins' | 'heatmap'
-  tileStyle = 'dark', // 'dark' | 'osm'
 }) {
-  const tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-
-  const tileAttribution =
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
   // Memoize icons per hazard key to avoid unnecessary DOM re-creation
   const markers = useMemo(
     () =>
@@ -86,9 +81,9 @@ export default function HazardMap({
       zoom={13}
       scrollWheelZoom={true}
       zoomControl={true}
-      className={`h-full w-full z-0 ${tileStyle === 'dark' ? 'rp-dark-tiles' : ''}`}
+      className="h-full w-full z-0"
     >
-      <TileLayer url={tileUrl} attribution={tileAttribution} maxZoom={19} />
+      <StreetTiles />
       <MapViewController center={center} zoom={13} focusHazard={selectedHazard} />
 
       {viewMode === 'heatmap'

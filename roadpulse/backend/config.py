@@ -28,6 +28,7 @@ def _parse_list(value: str | None, default: List[str]) -> List[str]:
 @dataclass(frozen=True)
 class Settings:
     """Centralized RoadPulse backend settings."""
+    serve_frontend: bool = field(default_factory=lambda: _parse_bool(os.getenv("SERVE_FRONTEND")))
 
     # Runtime mode
     demo_mode: bool = field(
@@ -35,7 +36,7 @@ class Settings:
         or not (os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
     )
     public_base_url: str = field(
-        default_factory=lambda: os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
+        default_factory=lambda: (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:8000").rstrip("/")
     )
     cors_origins: List[str] = field(
         default_factory=lambda: _parse_list(

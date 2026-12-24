@@ -156,7 +156,7 @@ export default function MapPage() {
   };
 
   return (
-    <div className="relative h-[calc(100vh-3.5rem)] w-full overflow-hidden bg-slate-950">
+    <div className={`relative h-[calc(100vh-3.5rem)] w-full overflow-hidden bg-slate-950 ${tileStyle === "dark" ? "rp-dark-tiles" : ""}`}>
       {/* Live Interactive Leaflet Map */}
       <HazardMap
         hazards={hazards}
@@ -164,7 +164,6 @@ export default function MapPage() {
         selectedHazard={selectedHazard}
         onSelectHazard={setSelectedHazard}
         viewMode={viewMode}
-        tileStyle={tileStyle}
       />
 
       {/* Floating Filter & Control Bar */}

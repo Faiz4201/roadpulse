@@ -1,6 +1,7 @@
+import StreetTiles from '../components/StreetTiles';
 import React, { useState, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -446,10 +447,7 @@ export default function ReportPage({ embedded = false, initialCoords, onSuccess 
                   scrollWheelZoom={false}
                   className="h-full w-full z-0 rp-dark-tiles"
                 >
-                  <TileLayer
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                    attribution="&copy; OpenStreetMap contributors"
-                  />
+                  <StreetTiles />
                   <DraggableLocationPicker position={coords} onChange={setCoords} />
                 </MapContainer>
               </div>

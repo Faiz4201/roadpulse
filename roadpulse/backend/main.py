@@ -9,10 +9,10 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from config import settings
+from config import BASE_DIR, settings
 from db import repository
 from detector import detector
 from report_generator import generate_csv, generate_pdf
@@ -40,7 +40,9 @@ app.add_middleware(
 
 # Serve local raw/annotated images when running in DEMO_MODE
 settings.ensure_local_dirs()
-app.mount("/media", StaticFiles(directory=str(settings.local_storage_dir)), name="media")
+if settings.demo_mode:
+    for bucket in (settings.raw_bucket, settings.annotated_bucket):
+        app.mount(f"/media/{bucket}", StaticFiles(directory=settings.local_storage_dir / bucket), name=bucket)
 
 
 def _validate_hazard_type(hazard_type: str) -> str:
@@ -320,3 +322,14 @@ def export_pdf(
             "Content-Disposition": 'attachment; filename="roadpulse_municipal_dossier.pdf"'
         },
     )
+
+
+if settings.serve_frontend:
+    dist = BASE_DIR.parent / "frontend" / "dist"
+    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/report", include_in_schema=False)
+    @app.get("/municipal", include_in_schema=False)
+    def frontend():
+        return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})

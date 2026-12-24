@@ -139,6 +139,12 @@ npm run dev
 
 ## Deployment Targets
 
-- **Frontend (Vercel):** Set root directory to `frontend`, build command `npm run build`, output directory `dist`, and environment variable `VITE_API_BASE_URL=https://<your-backend-url>`.
-- **Backend (Render / Railway):** Deploy `backend/` using the included `Dockerfile`. Set `CORS_ORIGINS` to your Vercel domain and `PUBLIC_BASE_URL` to your deployed backend URL.
+- **Frontend (Vercel):** Set root directory to `roadpulse/frontend` from the repository root, build command `npm run build`, output directory `dist`, and environment variable `VITE_API_BASE_URL=https://<your-backend-url>`.
+- **Backend (Render / Railway):** Deploy `roadpulse/backend/` using the included `Dockerfile`. Set `CORS_ORIGINS` to your Vercel domain and `PUBLIC_BASE_URL` to your deployed backend URL.
 - **Database (Supabase):** Managed PostgreSQL with PostGIS + Storage buckets `hazards-raw` and `hazards-annotated`.
+
+### Map troubleshooting
+
+The live map and report picker use OpenStreetMap tiles without an API key. Dark mode uses a CSS filter. If you see a CARTO key warning, check that the production domain points to the latest build from `Faiz4201/roadpulse` on `main`. Rebuild from `roadpulse/frontend` and reload with the browser cache disabled. In the Network tab, verify that map images come from `tile.openstreetmap.org`.
+
+Review the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) before scaling traffic.
