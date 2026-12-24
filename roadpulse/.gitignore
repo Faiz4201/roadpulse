@@ -1,6 +1,8 @@
 ﻿# Local dependencies, credentials, and runtime data
 node_modules/
 .venv/
+__pycache__/
+*.py[cod]
 .env
 **/.env
 backend/local_storage/
